@@ -1,0 +1,435 @@
+<!doctype html>
+<!-- Dishwasher Timer — standalone static PWA (localStorage). Sibling of pain-med-tracker.
+     Host on GitHub Pages, open in Safari, Share -> Add to Home Screen.
+     Debug: ?now=2026-12-08T21:30 sets the clock (keeps ticking); add &freeze to stop it. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Dishwasher">
+<meta name="theme-color" content="#F7F2E9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17161A" media="(prefers-color-scheme: dark)">
+<title>Dishwasher Timer</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F7F2E9; --card:#FFFDF8; --ink:#23201B; --muted:#7A746A; --line:#E6DECF;
+    --blue:#3B5B8A; --blue-soft:#DFE7F3; --on-m:#fff;
+    --ok:#2F7A5B; --ok-soft:#DDEFE5;
+    --amber:#A8650F; --amber-soft:#FBEED6; --amber-line:#EDD3A6;
+    --warn:#B5552F; --warn-soft:#FBEFE6; --warn-line:#EAD2BE;
+    --shadow:0 1px 2px rgba(35,32,27,.06),0 8px 24px rgba(35,32,27,.06);
+    --r:18px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#17161A; --card:#211F25; --ink:#EDE9E1; --muted:#9A948A; --line:#37343C;
+      --blue:#8DB0E6; --blue-soft:#25324A; --on-m:#17161A;
+      --ok:#6CC79C; --ok-soft:#1D3A2D;
+      --amber:#E8B04B; --amber-soft:#3A2E16; --amber-line:#5E4A20;
+      --warn:#E59A72; --warn-soft:#3A2519; --warn-line:#5A3826;
+      --shadow:0 1px 2px rgba(0,0,0,.3);
+    }
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0}
+  body{
+    font-family:"Hanken Grotesk",system-ui,sans-serif;background:var(--bg);color:var(--ink);
+    -webkit-font-smoothing:antialiased;line-height:1.45;
+    padding:0 0 calc(28px + env(safe-area-inset-bottom));
+  }
+  button{touch-action:manipulation}
+  [hidden]{display:none!important}
+  .wrap{max-width:520px;margin:0 auto;padding:0 16px}
+  header{padding:max(14px,env(safe-area-inset-top)) 0 2px;text-align:center}
+  header h1{font-family:"Fraunces",serif;font-weight:500;font-size:22px;margin:0;letter-spacing:-.01em}
+  .meta{color:var(--muted);font-size:14px;margin-top:2px;font-variant-numeric:tabular-nums}
+  .meta b{color:var(--ink);font-weight:600}
+  .dbg{display:inline-block;background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn-line);
+    border-radius:99px;font-size:11px;font-weight:700;padding:1px 8px;margin-left:6px;vertical-align:1px}
+
+  /* ---- banners ---- */
+  .banner{display:flex;align-items:center;gap:10px;background:var(--amber-soft);border:1px solid var(--amber-line);
+    color:var(--amber);border-radius:13px;padding:8px 8px 8px 14px;margin:10px 0 0;font-size:14px;font-weight:600}
+  .banner span{flex:1;line-height:1.3}
+  .banner button{appearance:none;border:none;background:var(--amber);color:var(--on-m);font:inherit;font-weight:700;
+    font-size:14px;border-radius:10px;padding:0 14px;min-height:40px;cursor:pointer;white-space:nowrap}
+  .skip{color:var(--muted);font-size:13px;margin:10px 4px 0;line-height:1.35;text-align:center}
+
+  /* ---- the answer ---- */
+  .hero{--c:var(--ok);--c-soft:var(--ok-soft);
+    background:var(--card);border:1px solid var(--line);border-top:6px solid var(--c);border-radius:var(--r);
+    box-shadow:var(--shadow);padding:12px 18px 16px;margin:12px 0;text-align:center}
+  .hero[data-state=BUFFER]{--c:var(--amber);--c-soft:var(--amber-soft)}
+  .hero[data-state=WAIT]{--c:var(--blue);--c-soft:var(--blue-soft)}
+  .hero[data-state=MISSED]{--c:var(--warn);--c-soft:var(--warn-soft)}
+  .kicker{font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--c)}
+  .big{font-family:"Fraunces",serif;font-weight:600;color:var(--c);line-height:1;letter-spacing:-.03em;
+    font-size:156px;margin:2px 0 4px;font-variant-numeric:tabular-nums}
+  .big .u{font-size:.42em;letter-spacing:0;margin-left:.06em}
+  .big.word{font-size:72px;margin:16px 0 14px}
+  .line{font-size:18px;margin:2px 0}
+  .line b{font-weight:700}
+  .line.sub{color:var(--muted);font-size:16px}
+  .cd{font-variant-numeric:tabular-nums}
+  .pill{display:inline-block;background:var(--c-soft);color:var(--c);border-radius:12px;padding:6px 12px;
+    font-weight:700;font-size:17px;margin:4px 0 2px}
+  .alt{border-top:1px solid var(--line);margin-top:12px;padding-top:12px;font-size:16px;line-height:1.35}
+  .alt .wait{display:block;font-size:34px;font-weight:700;color:var(--blue);line-height:1.15;margin-bottom:2px}
+
+  /* ---- override ---- */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);
+    padding:6px 16px;margin:12px 0}
+  .switch{display:flex;align-items:center;gap:12px;min-height:52px;cursor:pointer;font-weight:600;font-size:16px}
+  .switch input{position:absolute;opacity:0;pointer-events:none}
+  .track{flex:none;width:50px;height:30px;border-radius:99px;background:var(--line);position:relative;transition:background .15s}
+  .track::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;
+    box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .15s}
+  .switch input:checked+.track{background:var(--amber)}
+  .switch input:checked+.track::after{transform:translateX(20px)}
+  .switch input:focus-visible+.track{outline:2px solid var(--blue);outline-offset:2px}
+  .switch .hint{margin-left:auto;color:var(--muted);font-weight:400;font-size:13px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 8px}
+  .fl{display:block;font-size:13px;font-weight:600;color:var(--muted)}
+  .fl input{margin-top:4px}
+  .hint2{color:var(--muted);font-size:12.5px;margin:0 0 10px}
+
+  input[type=time],input[type=number]{
+    width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);
+    border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;outline:none;min-height:48px;
+    -webkit-appearance:none;appearance:none;
+  }
+  input:focus{border-color:var(--blue)}
+
+  /* ---- settings ---- */
+  details.card{padding:0 16px}
+  summary{list-style:none;cursor:pointer;min-height:52px;display:flex;align-items:center;justify-content:space-between;
+    font-weight:600;font-size:16px}
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);
+    transform:rotate(45deg);margin:0 4px 4px 0;transition:transform .15s}
+  details[open] summary::after{transform:rotate(-135deg);margin-bottom:-4px}
+  .srow{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+  .srow>span{font-size:14px;font-weight:600}
+  .srow small{display:block;color:var(--muted);font-weight:400;font-size:12px;line-height:1.25}
+  .srow>*{min-width:0}
+  .srow.win{grid-template-columns:1fr;gap:6px}
+  .srow.win small{display:inline;margin-left:6px}
+  .pair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px;color:var(--muted)}
+  .pair input{min-width:0;padding:10px 6px;text-align:center}
+  .unit{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:14px}
+  .unit input{width:76px}
+  .ghost{background:none;border:1.5px solid var(--line);color:var(--muted);font:inherit;font-weight:600;
+    border-radius:13px;min-height:48px;padding:0 16px;cursor:pointer;width:100%;margin:8px 0 16px}
+  .ghost:active{transform:scale(.98)}
+  .note{text-align:center;color:var(--muted);font-size:11.5px;margin:14px 12px 0}
+  @media (max-height:700px){ .big{font-size:120px} .big.word{font-size:60px} }
+  @media (prefers-reduced-motion: reduce){ *{animation:none!important;transition:none!important} }
+</style>
+
+<header><div class="wrap">
+  <h1>Dishwasher Timer</h1>
+  <div class="meta"><b id="clock">—</b><span id="dbg"></span> · <span id="target">—</span></div>
+</div></header>
+
+<main class="wrap">
+  <div class="banner" id="ovBanner" hidden><span id="ovText"></span><button id="ovClear">Clear</button></div>
+  <div class="skip" id="skip" hidden></div>
+
+  <section class="hero" id="hero" data-state="GOOD" aria-live="polite">
+    <div class="kicker" id="kicker">Set delay</div>
+    <div class="big" id="big">—</div>
+    <div id="lines"></div>
+    <div class="alt" id="alt" hidden></div>
+  </section>
+
+  <section class="card">
+    <label class="switch"><input type="checkbox" id="ovToggle"><span class="track"></span>Custom finish time<span class="hint">next run only</span></label>
+    <div id="ovForm" hidden>
+      <div class="grid2">
+        <label class="fl">Finish by<input type="time" id="ovLatest" required></label>
+        <label class="fl">Not before<input type="time" id="ovEarliest"></label>
+      </div>
+      <p class="hint2" id="ovHint">Pick the latest finish time. Clears itself once that time has passed.</p>
+    </div>
+  </section>
+
+  <details class="card" id="settings">
+    <summary>Settings</summary>
+    <div class="srow"><span>Run time</span>
+      <div class="unit"><input type="number" id="s-runH" min="0" max="12" inputmode="numeric"> h
+        <input type="number" id="s-runM" min="0" max="59" inputmode="numeric"> min</div></div>
+    <div class="srow"><span>Max delay</span>
+      <div class="unit"><input type="number" id="s-max" min="0" max="24" inputmode="numeric"> h</div></div>
+    <div class="srow"><span>Buffer<small>kept before the latest end</small></span>
+      <div class="unit"><input type="number" id="s-buf" min="0" max="180" inputmode="numeric"> min</div></div>
+    <div class="srow win"><span>Mon–Fri<small>finish window</small></span>
+      <div class="pair"><input type="time" id="s-weekday-start">–<input type="time" id="s-weekday-end"></div></div>
+    <div class="srow win"><span>Saturday</span>
+      <div class="pair"><input type="time" id="s-sat-start">–<input type="time" id="s-sat-end"></div></div>
+    <div class="srow win"><span>Sunday</span>
+      <div class="pair"><input type="time" id="s-sun-start">–<input type="time" id="s-sun-end"></div></div>
+    <button class="ghost" id="s-reset">Reset to defaults</button>
+  </details>
+
+  <p class="note">The window is picked by the day the cycle finishes. Finishing late is the hard limit; finishing early only means the dishes dry less well.</p>
+</main>
+
+<script>
+// ===== BEGIN LOGIC (pure, no DOM; test.mjs extracts this block) =====
+const DEFAULTS={
+  runMin:110,      // cycle length, minutes
+  maxDelay:12,     // longest delay the machine offers, whole hours
+  bufferMin:10,    // kept before the latest end in case the cycle runs long
+  windows:{        // finish window by the weekday the cycle FINISHES
+    weekday:{start:'07:00',end:'07:50'},
+    sat:{start:'06:30',end:'07:15'},
+    sun:{start:'08:00',end:'08:50'}
+  }
+};
+const HOUR=3600e3, MIN=60e3;
+
+function hm(s){ // 'HH:MM' -> minutes after midnight, or null
+  const m=/^(\d{1,2}):(\d{2})$/.exec(typeof s==='string'?s.trim():'');
+  if(!m) return null; const h=+m[1], mi=+m[2];
+  return h<=23 && mi<=59 ? h*60+mi : null;
+}
+function hmStr(min){ return String(Math.floor(min/60)).padStart(2,'0')+':'+String(min%60).padStart(2,'0'); }
+// local wall-clock time `minutes` after midnight, `dayOffset` calendar days from `base` (DST-safe)
+function atLocal(base, dayOffset, minutes){
+  const d=new Date(base);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()+dayOffset, Math.floor(minutes/60), minutes%60).getTime();
+}
+function normalizeSettings(x){
+  x=x||{}; const D=DEFAULTS;
+  const num=(v,lo,hi,def)=>{ if(v===''||v==null) return def; v=Math.round(Number(v)); return Number.isFinite(v)&&v>=lo&&v<=hi?v:def; };
+  const ws=x.windows||{};
+  const win=(w,dw)=>({start:hm(w&&w.start)!=null?w.start:dw.start, end:hm(w&&w.end)!=null?w.end:dw.end});
+  return {
+    runMin:num(x.runMin,1,720,D.runMin),
+    maxDelay:num(x.maxDelay,0,24,D.maxDelay),
+    bufferMin:num(x.bufferMin,0,180,D.bufferMin),
+    windows:{weekday:win(ws.weekday,D.windows.weekday), sat:win(ws.sat,D.windows.sat), sun:win(ws.sun,D.windows.sun)}
+  };
+}
+function windowForDay(s, dow){ return dow===0?s.windows.sun : dow===6?s.windows.sat : s.windows.weekday; }
+
+// Build an override from clock times: latest = next occurrence of that clock time after `now`;
+// earliest = the same clock time on or before latest (default latest - 50 min).
+function overrideFromTimes(now, latestHM, earliestHM){
+  const lm=hm(latestHM); if(lm==null) return null;
+  let dl=0, latest=atLocal(now,0,lm);
+  if(latest<=now){ dl=1; latest=atLocal(now,1,lm); }
+  let em=hm(earliestHM); if(em==null) em=(lm-50+1440)%1440;
+  let earliest=atLocal(now,dl,em);
+  if(earliest>latest) earliest=atLocal(now,dl-1,em);
+  return {latest, earliest, latestHM:hmStr(lm), earliestHM:hmStr(em)};
+}
+
+/* compute(now ms, settings, override|null) -> result
+   finish(N) = now + N real hours + run time (the machine's timer counts elapsed time).
+   result.state: GOOD | BUFFER | WAIT | MISSED (MISSED only for an override that can't be met).
+   result.primary {n, finish}: the setting to press now.  result.alt {n, finish, wait}: wait `wait` ms,
+   then press n.  validFor: ms until the primary answer stops being GOOD (GOOD) or stops making the
+   latest end (BUFFER).  spare: latest - finish.  early: earliest - finish (WAIT).
+   result.skipped {earliest, latest, startNowFinish}: a window still ahead that can't be made.
+   result.overrideExpired: the override's latest end has passed; caller should clear it. */
+function compute(now, settings, override){
+  const s=normalizeSettings(settings);
+  const run=s.runMin*MIN, buf=s.bufferMin*MIN;
+  const fin=n=>now+n*HOUR+run;
+  const res={now, settings:s, state:null, target:null, primary:null, alt:null, validFor:null,
+             spare:null, early:null, skipped:null, overrideExpired:false};
+  let T=null;
+  if(override && Number.isFinite(override.latest)){
+    if(now>override.latest) res.overrideExpired=true;
+    else{
+      const e=Number.isFinite(override.earliest)?Math.min(override.earliest,override.latest):override.latest;
+      T={earliest:e, latest:override.latest, override:true};
+    }
+  }
+  if(!T){
+    for(let d=0; d<=8 && !T; d++){
+      const day=new Date(atLocal(now,d,12*60)), w=windowForDay(s,day.getDay());
+      const L=atLocal(now,d,hm(w.end)), E=Math.min(atLocal(now,d,hm(w.start)),L);
+      if(fin(0)<=L) T={earliest:E, latest:L, override:false};
+      else if(L>now && !res.skipped) res.skipped={earliest:E, latest:L, startNowFinish:fin(0)};
+    }
+  }
+  T.bufferedLatest=T.latest-buf;
+  res.target=T;
+  const E=T.earliest, L=T.latest, B=T.bufferedLatest;
+  if(fin(0)>L){ res.state='MISSED'; res.skipped={earliest:E, latest:L, startNowFinish:fin(0)}; return res; }
+
+  const ns=[]; for(let n=0;n<=s.maxDelay;n++) ns.push(n);
+  const early=ns.filter(n=>fin(n)<E);
+  if(early.length){ const n=early[early.length-1]; res.alt={n, finish:fin(n), wait:E-fin(n)}; }
+
+  const good=ns.filter(n=>fin(n)>=E && fin(n)<=B);
+  if(good.length){
+    const n=good[good.length-1];                       // the one finishing latest: dries best
+    res.state='GOOD'; res.primary={n, finish:fin(n)}; res.validFor=B-fin(n); res.spare=L-fin(n);
+    res.alt=null; return res;
+  }
+  const tight=ns.filter(n=>fin(n)>=E && fin(n)>B && fin(n)<=L);
+  if(tight.length){
+    const n=tight[0];                                   // most spare
+    res.state='BUFFER'; res.primary={n, finish:fin(n)}; res.validFor=L-fin(n); res.spare=L-fin(n);
+    return res;
+  }
+  // nothing lands in the window yet: the latest setting that finishes before it
+  res.state='WAIT'; res.primary={n:res.alt.n, finish:res.alt.finish}; res.early=res.alt.wait;
+  return res;
+}
+// ===== END LOGIC =====
+
+/* ---------- clock (with ?now= debug) ---------- */
+const qp=new URLSearchParams(location.search);
+let clockOffset=0, frozenAt=null;
+if(qp.get('now')){
+  const t=new Date(qp.get('now')).getTime();
+  if(Number.isFinite(t)){ if(qp.has('freeze')) frozenAt=t; else clockOffset=t-Date.now(); }
+}
+const nowMs=()=>frozenAt ?? Date.now()+clockOffset;
+const debugClock=frozenAt!=null || clockOffset!==0;
+
+/* ---------- storage ---------- */
+const Store={
+  SK:'dwt:settings:v1', OK:'dwt:override:v1',
+  get(k){ try{ return JSON.parse(localStorage.getItem(k)||'null') }catch(e){ return null } },
+  set(k,v){ try{ v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v)) }catch(e){} }
+};
+let settings=normalizeSettings(Store.get(Store.SK));
+let override=Store.get(Store.OK);
+let formOpen=!!override;
+
+/* ---------- formatting ---------- */
+const $=s=>document.querySelector(s);
+function fmtT(t){ // "7:20 am" (or "07:20" in 24 h locales)
+  return new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})
+    .replace(/\s*([AaPp])\.?\s*[Mm]\.?$/, (m,a)=>' '+a.toLowerCase()+'m');
+}
+function fmtRange(a,b){ const x=fmtT(a), y=fmtT(b), sx=x.slice(-3);
+  return (/ [ap]m$/.test(x) && y.endsWith(sx) ? x.slice(0,-3) : x)+'–'+y; }
+const dow=t=>new Date(t).toLocaleDateString([], {weekday:'short'});
+function dayWord(t,now){
+  const a=new Date(t), b=new Date(now);
+  if(a.toDateString()===b.toDateString()) return 'today';
+  b.setDate(b.getDate()+1); if(a.toDateString()===b.toDateString()) return 'tomorrow';
+  return dow(t);
+}
+function fmtCount(ms){ const s=Math.max(0,Math.ceil(ms/1000)), h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=String(s%60).padStart(2,'0');
+  return h ? `${h}:${String(m).padStart(2,'0')}:${x}` : `${m}:${x}`; }
+function fmtMins(ms,round=Math.ceil){ const m=Math.max(0,round(ms/MIN)), h=Math.floor(m/60);
+  return h ? `${h} h${m%60?` ${m%60} min`:''}` : `${m} min`; }
+const press=n=>n===0?'start now':`set <b>${n} h</b>`;
+function setHTML(el,h){ if(el._h!==h){ el.innerHTML=h; el._h=h; } }
+
+/* ---------- render ---------- */
+function tick(){
+  const now=nowMs();
+  const r=compute(now, settings, override);
+  if(r.overrideExpired){ override=null; Store.set(Store.OK,null); formOpen=false; syncOverrideForm(); }
+  const T=r.target;
+  setHTML($('#clock'), fmtT(now));
+  setHTML($('#dbg'), debugClock?`<span class="dbg">${frozenAt!=null?'test clock (frozen)':'test clock'}</span>`:'');
+  setHTML($('#target'), `${T.override?'Custom':'Window'} <b>${dow(T.latest)} ${fmtRange(T.earliest,T.latest)}</b>`);
+
+  const ban=$('#ovBanner');
+  ban.hidden=!override;
+  if(override) setHTML($('#ovText'), `Override active — finish by ${fmtT(override.latest)} ${dayWord(override.latest,now)}`);
+
+  const sk=$('#skip');
+  sk.hidden=!(r.skipped && r.state!=='MISSED');
+  if(!sk.hidden) setHTML(sk, `${dayWord(r.skipped.latest,now)==='today'?'Today’s':dow(r.skipped.latest)+'’s'} ${fmtRange(r.skipped.earliest,r.skipped.latest)} window can’t be made — starting now would finish at ${fmtT(r.skipped.startNowFinish)}.`);
+
+  const hero=$('#hero'), big=$('#big'), alt=$('#alt');
+  hero.dataset.state=r.state;
+  let kicker='Set delay', bigH, word=false, lines='', altH='';
+  if(r.state==='MISSED'){
+    kicker='Can’t make it'; bigH='Too late'; word=true;
+    lines=`<div class="line">Starting now finishes <b>${fmtT(r.skipped.startNowFinish)}</b>,<br>after ${fmtT(T.latest)}.</div>
+           <div class="line sub">Change or clear the custom time.</div>`;
+  }else{
+    const p=r.primary;
+    if(p.n===0){ kicker='No delay'; bigH='Start now'; word=true; }
+    else bigH=`${p.n}<span class="u">h</span>`;
+    if(r.state==='GOOD'){
+      lines=`<div class="line">Finishes <b>${fmtT(p.finish)}</b></div>
+             <div class="line sub">Good for another <b class="cd">${fmtCount(r.validFor)}</b></div>`;
+    }else if(r.state==='BUFFER'){
+      lines=`<div class="pill">Finishes ${fmtT(p.finish)} — only ${fmtMins(r.spare,Math.floor)} spare</div>`;
+    }else{
+      lines=`<div class="line">${p.n===0?'Start now':'Set now'} → finishes <b>${fmtT(p.finish)}</b>,<br>${fmtMins(r.early)} before the window</div>`;
+    }
+    if(r.alt) altH=`<span class="wait cd">or wait ${fmtCount(r.alt.wait)}</span>then ${press(r.alt.n)} → finishes inside the window`;
+  }
+  setHTML($('#kicker'),kicker);
+  setHTML(big,bigH); big.classList.toggle('word',word);
+  setHTML($('#lines'),lines);
+  alt.hidden=!altH; setHTML(alt,altH);
+}
+
+/* ---------- override ---------- */
+function syncOverrideForm(){
+  $('#ovToggle').checked=formOpen;
+  $('#ovForm').hidden=!formOpen;
+  if(override){ $('#ovLatest').value=override.latestHM; $('#ovEarliest').value=override.earliestHM; }
+}
+let earliestTouched=false;
+function applyOverride(){
+  const lv=$('#ovLatest').value;
+  if(!lv){ override=null; Store.set(Store.OK,null); tick(); return; }
+  if(!earliestTouched) $('#ovEarliest').value=hmStr((hm(lv)-50+1440)%1440);
+  override=overrideFromTimes(nowMs(), lv, $('#ovEarliest').value);
+  Store.set(Store.OK,override); tick();
+}
+function clearOverride(){
+  override=null; Store.set(Store.OK,null); formOpen=false; earliestTouched=false;
+  $('#ovLatest').value=''; $('#ovEarliest').value=''; syncOverrideForm(); tick();
+}
+$('#ovToggle').onchange=e=>{
+  if(e.target.checked){ formOpen=true; syncOverrideForm(); $('#ovLatest').focus(); }
+  else clearOverride();
+};
+$('#ovLatest').onchange=applyOverride;
+$('#ovEarliest').onchange=()=>{ earliestTouched=!!$('#ovEarliest').value; applyOverride(); };
+$('#ovClear').onclick=clearOverride;
+earliestTouched=!!(override && override.earliestHM!==hmStr((hm(override.latestHM)-50+1440)%1440));
+
+/* ---------- settings ---------- */
+function fillSettings(){
+  const s=settings;
+  $('#s-runH').value=Math.floor(s.runMin/60); $('#s-runM').value=s.runMin%60;
+  $('#s-max').value=s.maxDelay; $('#s-buf').value=s.bufferMin;
+  for(const k of ['weekday','sat','sun']){ $(`#s-${k}-start`).value=s.windows[k].start; $(`#s-${k}-end`).value=s.windows[k].end; }
+}
+function readSettings(){
+  const h=$('#s-runH').value, m=$('#s-runM').value;
+  const w={}; for(const k of ['weekday','sat','sun']) w[k]={start:$(`#s-${k}-start`).value, end:$(`#s-${k}-end`).value};
+  return {runMin:(h===''&&m==='')?'':(Number(h)||0)*60+(Number(m)||0), maxDelay:$('#s-max').value, bufferMin:$('#s-buf').value, windows:w};
+}
+document.querySelectorAll('#settings input').forEach(i=>i.addEventListener('change',()=>{
+  settings=normalizeSettings(readSettings()); Store.set(Store.SK,settings); fillSettings(); tick();
+}));
+$('#s-reset').onclick=()=>{ settings=normalizeSettings(null); Store.set(Store.SK,null); fillSettings(); tick(); };
+
+/* ---------- wiring ---------- */
+fillSettings(); syncOverrideForm(); tick();
+setInterval(tick,1000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) tick(); });
+window.addEventListener('pageshow',tick);
+window.addEventListener('focus',tick);
+
+if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+  window.addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
+}
+</script>
+</html>
